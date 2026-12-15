@@ -24,11 +24,17 @@ public class AttendanceTests {
     @Test public void staleEntryRecoveryAllowsNavigationOnlyBeforePhotography(){
         assertTrue(AttendanceRules.mayAct("REAL","OPEN_CAMERA","退出打卡页",false,true));
         assertFalse(AttendanceRules.mayAct("REAL","OPEN_CAMERA","退出打卡页",true,true));
+        assertTrue(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","工作台",false,true));
+        assertFalse(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","工作台",false,false));
         assertTrue(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","重新进入打卡",false,true));
         assertTrue(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","统计",false,true));
+        assertTrue(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","返回",false,true));
+        assertFalse(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE","返回",false,false));
+        assertTrue(AttendanceRules.mayAct("TEST","NAVIGATE","返回",false,true));
         for(String action:new String[]{"拍照打卡","拍摄","确认照片","更新打卡","返回","选择日期"})
             assertFalse(AttendanceRules.mayAct("REAL","REOPEN_ATTENDANCE",action,true,true));
         assertFalse(AttendanceRules.mayAct("REAL","VERIFY","退出打卡页",false,true));
+        assertFalse(AttendanceRules.mayAct("TEST","REOPEN_ATTENDANCE","工作台",false,true));
         assertFalse(AttendanceRules.mayAct("TEST","REOPEN_ATTENDANCE","重新进入打卡",false,true));
     }
     @Test(expected=IllegalArgumentException.class)public void missingRecordStatusRejected(){new Evidence(day,"clockin","10:23","");}

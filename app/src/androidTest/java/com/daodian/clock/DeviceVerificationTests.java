@@ -39,6 +39,20 @@ public class DeviceVerificationTests extends InstrumentationTestCase {
             assertNull(WecomUi.visibleExact(card,"拍照打卡"));
         }finally{card.recycle();}
     }
+    public void testIgnoresWorkbenchTextOutsideBottomNavigation() {
+        AccessibilityNodeInfo node = AccessibilityNodeInfo.obtain();
+        try {
+            node.setPackageName("com.tencent.wework");
+            node.setBoundsInScreen(new Rect(204, 381, 292, 440));
+            node.setVisibleToUser(true);
+            node.setText("工作台");
+            node.setViewIdResourceName("com.tencent.wework:id/ibi");
+            assertNull(WecomUi.bottomNavigation(node));
+            assertNull(WecomUi.testWorkbenchTab(node));
+        } finally {
+            node.recycle();
+        }
+    }
     private JSONObject run(String date,String kind)throws Exception{return new JSONObject().put("id",UUID.randomUUID().toString()).put("date",date).put("kind",kind).put("mode","REAL").put("status","RUNNING").put("startedAt",System.currentTimeMillis()).put("mailStatus","NOT_SENT");}
     public void testDurableReservationAcrossDatabaseReopen()throws Exception{
         Context c=getInstrumentation().getTargetContext();c.deleteDatabase("verification-tests.db");Records r=Records.isolatedForTest(c);JSONObject first=run("2026-11-16","clockout");r.put(first);assertTrue(r.reserve(first));r.close();

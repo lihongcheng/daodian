@@ -69,6 +69,29 @@ final class WecomUi {
         return wecom(r)&&!title.isEmpty()&&title.centerY()<full.top+full.height()*.3 &&
             ((has(r,"公告")?1:0)+(has(r,"审批")?1:0)+(has(r,"日程")?1:0)+(has(r,"微盘")?1:0)>=2);
     }
+    static AccessibilityNodeInfo bottomNavigation(AccessibilityNodeInfo root) {
+        return visibleId(root, "na2");
+    }
+    static AccessibilityNodeInfo workbenchTab(AccessibilityNodeInfo navigation) {
+        for (AccessibilityNodeInfo node : all(navigation)) {
+            if ((SafetyRules.WECOM_PACKAGE + ":id/ibi").equals(node.getViewIdResourceName())
+                    && "工作台".equals(text(node.getText())) && visible(node)) return node;
+        }
+        return null;
+    }
+    static AccessibilityNodeInfo testWorkbenchTab(AccessibilityNodeInfo root) {
+        Rect screen=bounds(root);
+        AccessibilityNodeInfo contacts=visibleExact(root,"通讯录");
+        if (contacts==null) return null;
+        Rect contactsBounds=bounds(contacts);
+        for (AccessibilityNodeInfo node : all(root)) {
+            if (!visible(node) || !("工作台".equals(text(node.getText())) || "工作台".equals(text(node.getContentDescription())))) continue;
+            Rect tab=bounds(node);
+            if (tab.centerY() > screen.top + screen.height() * .85 && tab.right<=contactsBounds.left
+                    && tab.top<contactsBounds.bottom && contactsBounds.top<tab.bottom) return node;
+        }
+        return null;
+    }
     static boolean camera(AccessibilityNodeInfo r) { return wecom(r)&&visibleId(r,"q7w")!=null&&visibleId(r,"c2i")!=null&&visibleId(r,"c2l")!=null&&visibleId(r,"khn")==null; }
     static boolean preview(AccessibilityNodeInfo r) { return wecom(r)&&visibleId(r,"khn")!=null&&visibleId(r,"c2i")!=null&&visibleId(r,"q7w")==null&&visibleId(r,"c2l")==null; }
     static boolean error(AccessibilityNodeInfo r) {

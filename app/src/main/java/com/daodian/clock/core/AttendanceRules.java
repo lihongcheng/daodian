@@ -43,14 +43,14 @@ public final class AttendanceRules {
     }
     public static boolean mayAct(String mode, String phase, String action, boolean reserved, boolean fresh) {
         if (!fresh) return false;
-        if ("TEST".equals(mode)) return ("NAVIGATE".equals(phase) && ("工作台".equals(action)||"打卡".equals(action)));
+        if ("TEST".equals(mode)) return ("NAVIGATE".equals(phase) && ("工作台".equals(action)||"打卡".equals(action)||"返回".equals(action)));
         if (!"REAL".equals(mode)) return false;
         if("关闭条件变化提示".equals(action))return true;
         switch (phase) {
             case "NAVIGATE": return "工作台".equals(action)||"打卡".equals(action)||"统计".equals(action)||"暂不打卡".equals(action)||"返回".equals(action);
             case "READ_RECORDS": return "统计".equals(action)||"打卡".equals(action)||"选择日期".equals(action)||"展开日历".equals(action);
             case "OPEN_CAMERA": return reserved ? "拍照打卡".equals(action) : "退出打卡页".equals(action);
-            case "REOPEN_ATTENDANCE": return "重新进入打卡".equals(action)||"统计".equals(action);
+            case "REOPEN_ATTENDANCE": return "工作台".equals(action)||"重新进入打卡".equals(action)||"统计".equals(action)||!reserved&&"返回".equals(action);
             case "CAMERA": return reserved && "拍摄".equals(action);
             case "PREVIEW": return reserved && "确认照片".equals(action);
             case "VERIFY": return "统计".equals(action)||"选择日期".equals(action)||"展开日历".equals(action)||"返回".equals(action)||"暂不打卡".equals(action);

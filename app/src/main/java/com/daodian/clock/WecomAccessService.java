@@ -14,13 +14,15 @@ import java.time.LocalDate;
 
 public final class WecomAccessService extends AccessibilityService {
     private static final long START_CONFIRMATION_WAIT_MS = 45_000;
+    private static final long NAVIGATION_TIMEOUT_MS = 30_000;
     public static volatile WecomAccessService instance;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private CalendarReader calendar;
     private TaskService task;
     private String runId,kind,date,mode,phase;
     private boolean active,busy,reserved,returning,submitted,checkOnly,flexibleAllowed;
-    private boolean entryReloaded,awaitingReopenedEntry;
+    private boolean entryReloaded;
+    private long reopenedEntryAt;
     private boolean waitingForWecom, launchProbe;
     private int generation,stableCount,verifyRefreshes,conditionRefreshes,dateSelections,calendarExpansions;
     private long calendarExpandAt;
@@ -66,7 +68,7 @@ public final class WecomAccessService extends AccessibilityService {
         kind=r.optString("kind");date=r.optString("date");mode=r.optString("mode");checkOnly=r.optBoolean("checkOnly");
         active=true;reserved=false;returning=false;submitted=false;flexibleAllowed=false;stableCount=0;verifyRefreshes=0;conditionRefreshes=0;dateSelections=0;calendarExpansions=0;calendarExpandAt=0;lastClick=0;lastRead=0;
         entryReloaded=false;
-        awaitingReopenedEntry=false;
+        reopenedEntryAt=0;
         waitingForWecom=true;
         launchProbe=r.optBoolean("launchProbe");
         deadline=SystemClock.elapsedRealtime()+165000;transition("NAVIGATE",1,"打开企业微信");
@@ -90,6 +92,8 @@ public final class WecomAccessService extends AccessibilityService {
         if(!AttendanceRules.mayAct(mode,phase,action,reserved,true)||SystemClock.elapsedRealtime()-lastClick<1200)return false;
         if ("退出打卡页".equals(action) && !WecomUi.landing(front)) return false;
         if ("重新进入打卡".equals(action) && !WecomUi.workbench(front)) return false;
+        if ("返回".equals(action) && node != null && (node.getWindowId() != front.getWindowId()
+                || WecomUi.bottomNavigation(front) != null)) return false;
         if("返回".equals(action)||"退出打卡页".equals(action)){lastClick=SystemClock.elapsedRealtime();return performGlobalAction(GLOBAL_ACTION_BACK);}
         if(node==null||!node.refresh()||!node.isEnabled()||!SafetyRules.WECOM_PACKAGE.equals(WecomUi.text(node.getPackageName())))return false;
         AccessibilityNodeInfo candidate=node;
@@ -115,7 +119,15 @@ public final class WecomAccessService extends AccessibilityService {
                 later();
                 return;
             }
-            if(!WecomUi.wecom(root)){
+            boolean inWecom = WecomUi.wecom(root);
+            boolean reopening = "REOPEN_ATTENDANCE".equals(phase);
+            if (age() > NAVIGATION_TIMEOUT_MS && (reopening || "NAVIGATE".equals(phase))) {
+                String reason = reopening ? "企微未能重新打开打卡页并进入统计" : "未能进入企微打卡页，请核查企微当前页面";
+                if (inWecom) fail("CHECK_REQUIRED",reason);
+                else task.finish("CHECK_REQUIRED",reason + "，企微已离开前台",null);
+                return;
+            }
+            if(!inWecom){
                 later();return;
             }
             if("REAL".equals(mode)&&WecomUi.contains(root,"打卡条件已变化")&&WecomUi.has(root,"我知道了")){
@@ -133,10 +145,7 @@ public final class WecomAccessService extends AccessibilityService {
                     if(act(WecomUi.tab(root,"统计"),"统计"))transition("READ_RECORDS",2,"读取企微当天上下班记录");
                 }else if(WecomUi.statistics(root)){
                     act(WecomUi.tab(root,"打卡"),"打卡");
-                }else if(WecomUi.camera(root)||WecomUi.preview(root)){act(null,"返回");}
-                else if(WecomUi.workbench(root)){act(WecomUi.exact(root,"打卡"),"打卡");}
-                else if(WecomUi.has(root,"工作台")){act(WecomUi.exact(root,"工作台"),"工作台");}
-                else if("REAL".equals(mode)&&age()>5000){act(null,"返回");}
+                }else{navigateViaWorkbench(root);}
             }else if("READ_RECORDS".equals(phase)){
                 if(returning){
                     if(WecomUi.landing(root)){transition("OPEN_CAMERA",3,"当天目标记录为空，核对拍照入口");}
@@ -242,12 +251,37 @@ public final class WecomAccessService extends AccessibilityService {
         else fail("CHECK_REQUIRED","拍照入口操作结果不明，尚未确认提交");
     }
     private void reopenAttendance(AccessibilityNodeInfo root) {
-        if (age()>15000) {fail("CHECK_REQUIRED","企微未能重新打开打卡页并进入统计");return;}
-        if (!awaitingReopenedEntry && WecomUi.workbench(root)) {
-            if (act(WecomUi.visibleExact(root,"打卡"),"重新进入打卡")) awaitingReopenedEntry=true;
-        } else if (awaitingReopenedEntry && WecomUi.landing(root) && !WecomUi.loading(root)
-                && act(WecomUi.tab(root,"统计"),"统计")) {
-            transition("READ_RECORDS",2,"已重新打开打卡页，核对企微当天记录");
+        if (reopenedEntryAt != 0) {
+            if (WecomUi.statistics(root)) {
+                transition("READ_RECORDS",2,"已重新打开打卡页，核对企微当天记录");
+                return;
+            }
+            if (WecomUi.landing(root)) {
+                if (!WecomUi.loading(root) && act(WecomUi.tab(root,"统计"),"统计")) {
+                    transition("READ_RECORDS",2,"已重新打开打卡页，核对企微当天记录");
+                }
+                return;
+            }
+            if (SystemClock.elapsedRealtime() - reopenedEntryAt < 5_000) return;
+            reopenedEntryAt=0;
+        }
+        navigateViaWorkbench(root);
+    }
+    private void navigateViaWorkbench(AccessibilityNodeInfo root) {
+        boolean reopening = "REOPEN_ATTENDANCE".equals(phase);
+        if (WecomUi.workbench(root)) {
+            if (act(WecomUi.visibleExact(root,"打卡"), reopening ? "重新进入打卡" : "打卡") && reopening) {
+                reopenedEntryAt=SystemClock.elapsedRealtime();
+            }
+            return;
+        }
+        AccessibilityNodeInfo navigation = WecomUi.bottomNavigation(root);
+        AccessibilityNodeInfo tab = navigation != null ? WecomUi.workbenchTab(navigation)
+                : "TEST".equals(mode) ? WecomUi.testWorkbenchTab(root) : null;
+        if (tab != null) {
+            act(tab,"工作台");
+        } else if (age() >= 2_000 && navigation == null && act(root,"返回")) {
+            task.step(reopening ? 2 : 1,"已请求返回一层，重新识别企微页面");
         }
     }
     private void later(){if(current()&&!busy&&!handler.hasCallbacks(tick))handler.postDelayed(tick,650);}
